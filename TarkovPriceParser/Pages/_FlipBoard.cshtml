@@ -1,0 +1,165 @@
+﻿@using TarkovPriceParser.Models
+@model TarkovPriceParser.Pages.FlipPageModelBase
+
+@{
+    bool isPvp = Model.GameMode == TarkovGameMode.Pvp;
+    string btnClass = isPvp ? "btn-danger" : "btn-warning";
+    string placeholder = isPvp ? "Поиск предмета в PvP..." : "Поиск предмета в PvE...";
+}
+
+<div class="container">
+    <div class="tarkov-card p-3 mb-3">
+        <form method="get" class="row g-2 align-items-center">
+            @Html.AntiForgeryToken()
+            <div class="col-md-2">
+                <input type="text" name="Search" value="@Model.Search" class="form-control bg-dark text-light border-secondary" placeholder="@placeholder">
+            </div>
+            <div class="col-md-2">
+                <select name="BuyFrom" class="form-select bg-dark text-light border-secondary" title="Где купить">
+                    <option value="">Купить: Везде</option>
+                    <option value="@TradeLocation.Flea" selected="@(Model.BuyFrom == TradeLocation.Flea)">Купить: Барахолка</option>
+                    <option value="@TradeLocation.Traders" selected="@(Model.BuyFrom == TradeLocation.Traders)">Купить: Торговцы</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <select name="SellTo" class="form-select bg-dark text-light border-secondary" title="Где продать">
+                    <option value="">Продать: Везде</option>
+                    <option value="@TradeLocation.Flea" selected="@(Model.SellTo == TradeLocation.Flea)">Продать: Барахолка</option>
+                    <option value="@TradeLocation.Traders" selected="@(Model.SellTo == TradeLocation.Traders)">Продать: Торговцы</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <div class="input-group">
+                    <span class="input-group-text bg-dark text-secondary border-secondary">От</span>
+                    <input type="number" name="MinProfit" value="@Model.MinProfit" step="500" class="form-control bg-dark text-light border-secondary" />
+                    <span class="input-group-text bg-dark text-secondary border-secondary">₽</span>
+                </div>
+            </div>
+            <div class="col-md-2">
+                <div class="form-check ms-2">
+                    <input class="form-check-input bg-dark border-secondary" type="checkbox" name="HideTaskLocked" value="true" id="hideTasks" checked="@Model.HideTaskLocked">
+                    <label class="form-check-label text-light small" for="hideTasks">Без квестов</label>
+                </div>
+                <div class="form-check ms-2">
+                    <input class="form-check-input bg-dark border-secondary" type="checkbox" name="HideBarters" value="true" id="hideBarters" checked="@Model.HideBarters">
+                    <label class="form-check-label text-light small" for="hideBarters">Без бартера</label>
+                </div>
+            </div>
+            <div class="col-md-2 d-flex gap-1">
+                <button type="submit" class="btn @btnClass flex-grow-1 fw-semibold">Найти</button>
+                <button type="submit" formmethod="post" asp-page-handler="Refresh"
+                        onclick="this.disabled=true; this.innerText='...'; this.form.action='?handler=Refresh'; this.form.method='post'; this.form.submit();"
+                        class="btn btn-outline-light" title="Сбросить кэш и обновить цены">
+                    ↻
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <div class="d-flex justify-content-between align-items-center mb-2 px-1 small text-secondary">
+        <span>
+            @if (!string.IsNullOrWhiteSpace(Model.Search))
+            {
+                <span>Результаты по запросу «<strong class="text-light">@Model.Search</strong>» (показаны все варианты, включая убыточные): <strong class="text-light">@Model.TotalFound</strong></span>
+            }
+            else
+            {
+                <span>Показано топ-<strong class="text-light">@Model.Opportunities.Count</strong> из <strong class="text-light">@Model.TotalFound</strong> выгодных позиций</span>
+            }
+        </span>
+    </div>
+
+    <div class="tarkov-card">
+        <div class="table-responsive" style="overflow: visible;">
+            <table class="table table-dark table-tarkov table-striped table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th class="ps-3">Предмет</th>
+                        <th>Откуда</th>
+                        <th>Куда</th>
+                        <th class="text-end text-nowrap">Закуп</th>
+                        <th class="text-end text-nowrap">Продажа</th>
+                        <th class="text-end text-nowrap">Комиссия</th>
+                        <th class="text-end text-nowrap">Прибыль / Убыток</th>
+                        <th class="text-center pe-3">Лимит / Объем</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var op in Model.Opportunities)
+                    {
+                        bool isTraderBuy = op.Direction == FlipDirection.TraderToFlea;
+                        bool isProfit = op.NetProfit >= 0;
+                        string profitClass = isProfit ? "text-success" : "text-danger";
+                        string profitPrefix = isProfit ? "+" : "";
+
+                        <tr>
+                            <td class="ps-3">
+                                <div class="d-flex align-items-center">
+                                    @if (!string.IsNullOrEmpty(op.Item.IconLink))
+                                    {
+                                        <img src="@op.Item.IconLink" alt="" width="42" height="42" class="me-3 rounded item-icon" loading="lazy" />
+                                    }
+                                    <span class="fw-medium text-light">@op.Item.Name</span>
+                                </div>
+                            </td>
+                            <td>
+                                @if (isTraderBuy && op.TraderOffer is not null)
+                                {
+                                    <div class="text-info">
+                                        @op.TraderOffer.TraderName @(op.TraderOffer.MinTraderLevel.HasValue ? $"(LL{op.TraderOffer.MinTraderLevel})" : "")
+                                    </div>
+                                    <div class="d-flex flex-wrap gap-1 mt-1">
+                                        @if (op.TraderOffer.IsBarter)
+                                        {
+                                            <span class="badge bg-primary bg-opacity-25 text-info border border-info border-opacity-50 fw-normal"
+                                                  title="Покупка осуществляется через бартер у торговца">
+                                                🔄 Бартер
+                                            </span>
+                                        }
+                                        @if (op.TraderOffer.TaskInfo is not null)
+                                        {
+                                            <div class="task-lock-wrapper">
+                                                <span class="task-lock-badge">🔒 Квест</span>
+                                                <div class="task-popover">
+                                                    <div class="task-popover-title">@op.TraderOffer.TaskInfo.Name</div>
+                                                    <div class="task-popover-meta">
+                                                        Квестодатель: <span class="text-light">@op.TraderOffer.TaskInfo.TraderName</span>
+                                                        @if (op.TraderOffer.TaskInfo.MinPlayerLevel.HasValue)
+                                                        {
+                                                            <span> • Ур. @op.TraderOffer.TaskInfo.MinPlayerLevel+</span>
+                                                        }
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                                else
+                                {
+                                    <span class="text-info">Барахолка</span>
+                                }
+                            </td>
+                            <td>
+                                <span class="text-light">@(isTraderBuy ? "Барахолка" : op.TraderOffer?.TraderName)</span>
+                            </td>
+                            <td class="text-end text-nowrap">@op.BuyPrice.ToString("N0") ₽</td>
+                            <td class="text-end text-nowrap">@op.SellPrice.ToString("N0") ₽</td>
+                            <td class="text-end text-nowrap text-warning">@op.Fee.ToString("N0") ₽</td>
+                            <td class="text-end text-nowrap fw-bold @profitClass">@profitPrefix@op.NetProfit.ToString("N0") ₽</td>
+                            <td class="text-center pe-3">
+                                @if (isTraderBuy)
+                                {
+                                    <span class="text-secondary">@(op.TraderOffer?.BuyLimit is int lim ? $"{lim} шт." : "—")</span>
+                                }
+                                else
+                                {
+                                    <span class="small @(isProfit ? "text-info" : "text-secondary")">@op.BulkEstimate</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
